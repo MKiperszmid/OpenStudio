@@ -1,0 +1,14 @@
+/* The overlays as drawn on the page AND by the export (render-title.html):
+   sizes are in em of the frame height, set on the layer. */
+
+.ov-layer { position: absolute; pointer-events: none; overflow: hidden; }
+
+/* Captions: plain words, white Avenir Next, soft shadow. (y = bottom of the line) */
+.cap-line { position: absolute; width: 80%; transform: translate(-50%, -100%); text-align: center; font-family: "Avenir Next", "Avenir", "Inter", system-ui, sans-serif; font-weight: 700; font-size: 0.048em; line-height: 1.2; color: #fff; text-shadow: 0 0.04em 0.12em rgba(0,0,0,.55), 0 0 0.3em rgba(0,0,0,.25); }
+
+/* Title: TikTok style, white bold text with a black outline, or a black
+   rounded box behind each line. (y = top of the block) */
+.ov-title { position: absolute; width: 84%; transform: translate(-50%, 0); text-align: center; font-family: -apple-system, "SF Pro Display", "Helvetica Neue", Arial, sans-serif; font-weight: 800; line-height: 1.32; color: #fff; white-space: pre-wrap; overflow-wrap: break-word; }
+.ov-title .tl { padding: 0.1em 0.38em; border-radius: 0.28em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.ov-title.box .tl { background: #000; }
+.ov-title:not(.box) .tl { -webkit-text-stroke: 0.16em #000; paint-order: stroke fill; }

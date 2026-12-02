@@ -1,0 +1,13 @@
+{
+  "name": "openstudio",
+  "version": "0.1.0",
+  "description": "Local video review app where Claude applies your recorded feedback.",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

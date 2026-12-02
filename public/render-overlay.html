@@ -1,0 +1,33 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="/overlay.css">
+<style>html, body { margin: 0; background: transparent; overflow: hidden; }</style>
+</head>
+<body>
+<script type="module">
+// The export's overlays, drawn by the same code and CSS as the page.
+// The hash holds { width, height, title?, captions? } as JSON; the exporter
+// then calls showCaption(text) for each caption and takes a picture.
+import { drawTitle } from '/title.js'
+const { width, height, title, captions } = JSON.parse(decodeURIComponent(location.hash.slice(1)))
+const layer = document.createElement('div')
+layer.className = 'ov-layer'
+Object.assign(layer.style, { left: 0, top: 0, width: `${width}px`, height: `${height}px`, fontSize: `${height}px` })
+document.body.append(layer)
+if (title) {
+  const el = document.createElement('div')
+  layer.append(el)
+  drawTitle(el, title)
+}
+const line = document.createElement('div')
+line.className = 'cap-line'
+if (captions) Object.assign(line.style, { left: `${captions.x * 100}%`, top: `${captions.y * 100}%` })
+layer.append(line)
+window.showCaption = (text) => { line.textContent = text; return new Promise((r) => requestAnimationFrame(() => r(true))) }
+await document.fonts.ready
+window.READY = true
+</script>
+</body>
+</html>
