@@ -754,29 +754,48 @@ async function projectView(pid) {
   }
 
   // ----- Captions panel
-  const C = { chunks: [], status: '', version: null, timer: null, shown: -1, rows: [] }
+  const C = { chunks: [], status: '', error: '', version: null, timer: null, request: 0, shown: -1, rows: [] }
   const capHead = h('div', { class: 'cap-head' })
   const capSeg = h('div', { class: 'seg' })
   const capStatus = h('div', { class: 'cap-status' })
+  const capError = h('span', { role: 'alert' })
+  const capFailure = h('div', { class: 'cap-status cap-error', hidden: true }, capError,
+    h('button', { class: 'btn', onclick: () => loadCaptions(true) }, 'Retry'))
   const capList = h('div', { class: 'cap-list' })
   panels.captions = h('div', { class: 'popover ov-panel', hidden: true },
     capHead,
     h('div', { class: 'cap-row' }, h('span', {}, 'Words at a time'), capSeg),
     h('div', { class: 'cap-hint' }, 'Drag the caption on the video to move it. Fix a word below.'),
-    capList, capStatus)
+    capList, capStatus, capFailure)
   for (const p of Object.values(panels)) document.body.append(p)
 
-  async function loadCaptions() {
+  async function loadCaptions(retry = false) {
     clearTimeout(C.timer)
+    const request = ++C.request
     if (!ov().captions.enabled && openName !== 'captions') return
     const v = S.version
-    const got = await api(`/api/projects/${pid}/captions?version=${v}&per=${ov().captions.per}`).catch(() => null)
-    if (!got || v !== S.version) return
+    if (C.version !== v || retry) {
+      Object.assign(C, { version: v, status: 'transcribing', error: '', chunks: [], shown: -2 })
+      renderCapList()
+      renderCapStatus()
+    }
+    const got = await api(`/api/projects/${pid}/captions${retry ? '/retry' : ''}?version=${v}&per=${ov().captions.per}`,
+      { method: retry ? 'POST' : 'GET' }).catch(() => ({ version: v, status: 'error', chunks: [] }))
+    if (request !== C.request || v !== S.version) return
+    const changed = got.status !== C.status || JSON.stringify(got.chunks) !== JSON.stringify(C.chunks)
     C.status = got.status
+    C.error = got.error || ''
     C.version = got.version
-    if (JSON.stringify(got.chunks) !== JSON.stringify(C.chunks)) { C.chunks = got.chunks; C.shown = -2; renderCapList() }
-    renderCapPanel()
-    if (C.status !== 'ready') C.timer = setTimeout(loadCaptions, 1500)
+    if (changed) { C.chunks = got.chunks; C.shown = -2; renderCapList() }
+    renderCapStatus()
+    if (C.status === 'transcribing') C.timer = setTimeout(loadCaptions, 1500)
+  }
+
+  function renderCapStatus() {
+    const current = C.version === S.version
+    setStatus(capStatus, current && C.status === 'transcribing' ? `Transcribing version ${S.version}…` : '')
+    capFailure.hidden = !current || C.status !== 'error'
+    capError.textContent = capFailure.hidden ? '' : (C.error || `Couldn't generate captions for version ${S.version}.`)
   }
 
   function renderCapPanel() {
@@ -785,29 +804,31 @@ async function projectView(pid) {
     capHead.append(h('b', {}, 'Captions'), h('span', { class: 'spacer' }), toggle(c.enabled, (on) => { setOverlay('captions', { enabled: on }, true); renderCapPanel(); loadCaptions() }), h('button', { class: 'icon-btn', title: 'Close', onclick: closePanel }, icon('close')))
     capSeg.innerHTML = ''
     for (const n of [1, 2, 3, 4, 5]) capSeg.append(h('button', { class: c.per === n ? 'on' : '', onclick: () => { setOverlay('captions', { per: n }, true); renderCapPanel(); setTimeout(loadCaptions, 50) } }, String(n)))
-    setStatus(capStatus, C.status && C.status !== 'ready' ? `Transcribing version ${S.version}…` : '')
+    renderCapStatus()
   }
 
   /** One row per caption: its time and its words, editable. */
   function renderCapList() {
     if (capList.contains(document.activeElement)) return // never under someone's typing
     capList.innerHTML = ''
+    const version = C.version
     C.rows = C.chunks.map((c) => {
       const said = c.words.map((w) => w.w).join(' ')
       const input = h('input', { value: said, spellcheck: false,
         onfocus: () => { seek(c.start + 0.01); video.pause() },
         onkeydown: (e) => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') { e.target.value = said; e.target.blur() } },
         onblur: async (e) => {
+          if (version !== C.version) setTimeout(renderCapList, 0)
           const text = e.target.value.trim()
           if (!text || text === said) { e.target.value = said; return }
-          await api(`/api/projects/${pid}/captions/text`, { method: 'PUT', body: JSON.stringify({ version: C.version, start: c.start, end: c.end, text }) }).catch((err) => toast('Could not save: ' + err.message))
+          await api(`/api/projects/${pid}/captions/text`, { method: 'PUT', body: JSON.stringify({ version, start: c.start, end: c.end, text }) }).catch((err) => toast('Could not save: ' + err.message))
           setTimeout(loadCaptions, 0)
         } })
       const row = h('div', { class: 'cap-item' }, h('span', { class: 'tc', onclick: () => { seek(c.start + 0.01); video.pause() } }, fmt(c.start)), input)
       capList.append(row)
       return row
     })
-    if (!C.chunks.length) capList.append(h('div', { class: 'muted', style: { padding: '8px 2px' } }, C.status === 'ready' ? 'No words found.' : 'The captions appear here once transcribed.'))
+    if (!C.chunks.length && C.status !== 'error') capList.append(h('div', { class: 'muted', style: { padding: '8px 2px' } }, C.status === 'ready' ? 'No words found.' : 'The captions appear here once transcribed.'))
   }
 
   // ----- Dragging an overlay on the video (x, y: 0..1 of the frame)
@@ -1165,6 +1186,7 @@ async function projectView(pid) {
     window.removeEventListener('ratechange', rateGuard, true)
     cancelAnimationFrame(capRaf)
     clearTimeout(C.timer)
+    C.request++
     clearTimeout(exportTimer)
     for (const p of Object.values(panels)) p.remove()
     if (S.rec) stopRecording(false)

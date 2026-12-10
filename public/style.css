@@ -176,6 +176,8 @@ svg { width: 16px; height: 16px; flex: none; }
 .seg button { width: 28px; height: 26px; border-radius: 6px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .seg button.on { background: var(--text); color: #111; font-weight: 700; }
 .cap-status { color: var(--muted); font-size: 12px; display: flex; align-items: center; gap: 6px; min-height: 16px; }
+.cap-error { justify-content: space-between; color: var(--accent); }
+.cap-error .btn { color: var(--text); }
 .cap-add { justify-content: center; height: 34px; }
 .cap-add:disabled { opacity: .4; cursor: default; }
 .btn.ghost.on { background: var(--panel-2); }
