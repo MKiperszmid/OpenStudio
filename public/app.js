@@ -811,15 +811,17 @@ async function projectView(pid) {
   function renderCapList() {
     if (capList.contains(document.activeElement)) return // never under someone's typing
     capList.innerHTML = ''
+    const version = C.version
     C.rows = C.chunks.map((c) => {
       const said = c.words.map((w) => w.w).join(' ')
       const input = h('input', { value: said, spellcheck: false,
         onfocus: () => { seek(c.start + 0.01); video.pause() },
         onkeydown: (e) => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') { e.target.value = said; e.target.blur() } },
         onblur: async (e) => {
+          if (version !== C.version) setTimeout(renderCapList, 0)
           const text = e.target.value.trim()
           if (!text || text === said) { e.target.value = said; return }
-          await api(`/api/projects/${pid}/captions/text`, { method: 'PUT', body: JSON.stringify({ version: C.version, start: c.start, end: c.end, text }) }).catch((err) => toast('Could not save: ' + err.message))
+          await api(`/api/projects/${pid}/captions/text`, { method: 'PUT', body: JSON.stringify({ version, start: c.start, end: c.end, text }) }).catch((err) => toast('Could not save: ' + err.message))
           setTimeout(loadCaptions, 0)
         } })
       const row = h('div', { class: 'cap-item' }, h('span', { class: 'tc', onclick: () => { seek(c.start + 0.01); video.pause() } }, fmt(c.start)), input)
