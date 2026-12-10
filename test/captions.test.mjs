@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { createServer } from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -17,7 +16,28 @@ async function waitFor(check) {
   assert.fail('Timed out waiting for a status change')
 }
 
-test('failed transcription stays failed until Retry, then serves cached captions', async (t) => {
+async function startServer(dir, env) {
+  const server = spawn(process.execPath, ['server.mjs'], {
+    cwd: dir,
+    env: { ...process.env, PORT: '0', ...env },
+    stdio: ['ignore', 'pipe', 'inherit']
+  })
+  const exited = once(server, 'exit')
+  const base = await new Promise((resolve, reject) => {
+    let out = ''
+    server.stdout.setEncoding('utf8')
+    server.stdout.on('data', (chunk) => {
+      out += chunk
+      const m = /OpenStudio:\s+(http:\/\/127\.0\.0\.1:\d+)/.exec(out)
+      if (m) resolve(m[1])
+    })
+    exited.then(([code]) => reject(new Error(`Server exited early with code ${code}`)))
+  })
+  const stop = async () => { server.kill(); await exited }
+  return { base, stop }
+}
+
+test('failed transcription stays failed until Retry, then serves cached captions and recovers from corrupt cache', async (t) => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'openstudio-captions-test-'))
   let stopServer
   t.after(async () => {
@@ -37,19 +57,11 @@ while [ "$1" != "-of" ]; do shift; done
 printf '%s' '{"transcription":[{"tokens":[{"text":" Hello.","offsets":{"from":0,"to":500}}]}]}' > "$2.json"
 `, { mode: 0o755 })
 
-  const socket = createServer().listen(0, '127.0.0.1')
-  await once(socket, 'listening')
-  const { port } = socket.address()
-  await new Promise((resolve) => socket.close(resolve))
-  const base = `http://127.0.0.1:${port}`
-  const server = spawn(process.execPath, ['server.mjs'], {
-    cwd: dir,
-    env: { ...process.env, PORT: String(port), PATH: dir + ':' + process.env.PATH, OPENSTUDIO_WHISPER_MODEL: model },
-    stdio: ['ignore', 'ignore', 'inherit']
+  const { base, stop } = await startServer(dir, {
+    PATH: dir + ':' + process.env.PATH,
+    OPENSTUDIO_WHISPER_MODEL: model
   })
-  const exited = once(server, 'exit')
-  stopServer = async () => { server.kill(); await exited }
-  await waitFor(() => fetch(base + '/api/status').then((r) => r.ok, () => false))
+  stopServer = stop
 
   async function json(url, options, status = 200) {
     const res = await fetch(base + url, options)
@@ -81,8 +93,11 @@ printf '%s' '{"transcription":[{"tokens":[{"text":" Hello.","offsets":{"from":0,
   assert.equal(exported.message, message)
   assert.equal(await readFile(model, 'utf8'), 'x')
 
+  // Concurrent retries only start one transcription job
   await writeFile(model + '.success', '')
-  assert.deepEqual(await captions(true), { version: 1, status: 'transcribing', chunks: [] })
+  const [r1, r2] = await Promise.all([captions(true), captions(true)])
+  assert.deepEqual(r1, { version: 1, status: 'transcribing', chunks: [] })
+  assert.deepEqual(r2, { version: 1, status: 'transcribing', chunks: [] })
   const ready = await waitFor(async () => {
     const got = await captions()
     return got.status === 'ready' && got
@@ -90,4 +105,15 @@ printf '%s' '{"transcription":[{"tokens":[{"text":" Hello.","offsets":{"from":0,
   assert.equal(ready.chunks[0].words[0].w, 'Hello.')
   assert.deepEqual(await captions(true), ready)
   assert.equal(await readFile(model, 'utf8'), 'xx')
+
+  // A corrupted words cache is cleared and re-transcribed rather than returning 500
+  const cachePath = path.join(dir, 'data', 'projects', project.id, 'versions', 'v1.words.json')
+  await writeFile(cachePath, '{corrupt json')
+  assert.deepEqual(await captions(true), { version: 1, status: 'transcribing', chunks: [] })
+  const recovered = await waitFor(async () => {
+    const got = await captions()
+    return got.status === 'ready' && got
+  })
+  assert.equal(recovered.chunks[0].words[0].w, 'Hello.')
+  assert.equal(await readFile(model, 'utf8'), 'xxx')
 })

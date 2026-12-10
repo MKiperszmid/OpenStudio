@@ -754,7 +754,7 @@ async function projectView(pid) {
   }
 
   // ----- Captions panel
-  const C = { chunks: [], status: '', version: null, timer: null, request: 0, shown: -1, rows: [] }
+  const C = { chunks: [], status: '', error: '', version: null, timer: null, request: 0, shown: -1, rows: [] }
   const capHead = h('div', { class: 'cap-head' })
   const capSeg = h('div', { class: 'seg' })
   const capStatus = h('div', { class: 'cap-status' })
@@ -771,11 +771,11 @@ async function projectView(pid) {
 
   async function loadCaptions(retry = false) {
     clearTimeout(C.timer)
+    const request = ++C.request
     if (!ov().captions.enabled && openName !== 'captions') return
     const v = S.version
-    const request = ++C.request
     if (C.version !== v || retry) {
-      Object.assign(C, { version: v, status: 'transcribing', chunks: [], shown: -2 })
+      Object.assign(C, { version: v, status: 'transcribing', error: '', chunks: [], shown: -2 })
       renderCapList()
       renderCapStatus()
     }
@@ -784,6 +784,7 @@ async function projectView(pid) {
     if (request !== C.request || v !== S.version) return
     const changed = got.status !== C.status || JSON.stringify(got.chunks) !== JSON.stringify(C.chunks)
     C.status = got.status
+    C.error = got.error || ''
     C.version = got.version
     if (changed) { C.chunks = got.chunks; C.shown = -2; renderCapList() }
     renderCapStatus()
@@ -794,7 +795,7 @@ async function projectView(pid) {
     const current = C.version === S.version
     setStatus(capStatus, current && C.status === 'transcribing' ? `Transcribing version ${S.version}…` : '')
     capFailure.hidden = !current || C.status !== 'error'
-    capError.textContent = capFailure.hidden ? '' : `Couldn't generate captions for version ${S.version}.`
+    capError.textContent = capFailure.hidden ? '' : (C.error || `Couldn't generate captions for version ${S.version}.`)
   }
 
   function renderCapPanel() {

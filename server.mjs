@@ -15,10 +15,10 @@ import { levelledAudio } from './lib/audio.mjs'
 // Spoken language of voice feedback for whisper: auto-detect unless set (e.g. OPENSTUDIO_LANGUAGE=es).
 const DEFAULT_LANGUAGE = process.env.OPENSTUDIO_LANGUAGE || 'auto'
 
-const PORT = +process.env.PORT || 4848
+let port = process.env.PORT !== undefined && process.env.PORT !== '' ? +process.env.PORT : 4848
 const HOST = '127.0.0.1'
 const PUBLIC = path.join(store.ROOT, 'public')
-const ORIGINS = new Set([`http://${HOST}:${PORT}`, `http://localhost:${PORT}`])
+const ORIGINS = new Set([`http://${HOST}:${port}`, `http://localhost:${port}`])
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -161,7 +161,7 @@ async function api(req, res, url) {
   }
   if (sub === 'export' && m === 'POST') {
     const body = JSON.parse((await readBody(req)).toString() || '{}')
-    await exportVersion(id, body.version, `http://${HOST}:${PORT}`)
+    await exportVersion(id, body.version, `http://${HOST}:${port}`)
     return send(res, 202, { ok: true })
   }
   if (sub === 'send' && m === 'POST') return send(res, 200, { sent: await store.sendFeedback(id) })
@@ -220,7 +220,7 @@ async function api(req, res, url) {
 
 const server = http.createServer(async (req, res) => {
   try {
-    const url = new URL(req.url, `http://${HOST}:${PORT}`)
+    const url = new URL(req.url, `http://${HOST}:${port}`)
     // Web pages from other sites must not drive this app.
     const origin = req.headers.origin
     if (origin && !ORIGINS.has(origin)) return send(res, 403, { error: 'origin not allowed' })
@@ -257,8 +257,12 @@ const server = http.createServer(async (req, res) => {
 })
 
 server.requestTimeout = 0
-server.listen(PORT, HOST, () => {
-  console.log(`OpenStudio:     http://${HOST}:${PORT}`)
-  console.log(`MCP for Claude:  http://${HOST}:${PORT}/mcp`)
+server.listen(port, HOST, () => {
+  port = server.address().port
+  ORIGINS.clear()
+  ORIGINS.add(`http://${HOST}:${port}`)
+  ORIGINS.add(`http://localhost:${port}`)
+  console.log(`OpenStudio:     http://${HOST}:${port}`)
+  console.log(`MCP for Claude:  http://${HOST}:${port}/mcp`)
   console.log(`Data: ${store.DATA} (${os.hostname()})`)
 })
