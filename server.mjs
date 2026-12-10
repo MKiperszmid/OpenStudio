@@ -147,11 +147,11 @@ async function api(req, res, url) {
 
   // the levelled sound of a version: made on the first ask, then the page plays it
   if (sub === 'audio' && m === 'GET') return send(res, 200, await levelledAudio(id, url.searchParams.get('version'), url.searchParams.get('strength')))
-  if (sub === 'captions' && m === 'GET') {
+  if (sub === 'captions' && ((!subId && m === 'GET') || (subId === 'retry' && m === 'POST'))) {
     // the words of a version grouped for the live preview (transcribed on the first ask)
-    const got = await versionWords(id, url.searchParams.get('version'))
+    const { words, ...got } = await versionWords(id, url.searchParams.get('version'), { retry: m === 'POST' })
     const per = +url.searchParams.get('per') || 2
-    return send(res, 200, { version: got.version, status: got.words ? 'ready' : 'transcribing', chunks: got.words ? chunkWords(got.words, per) : [] })
+    return send(res, 200, { ...got, chunks: words ? chunkWords(words, per) : [] })
   }
   if (sub === 'captions' && subId === 'text' && m === 'PUT') {
     // a corrected caption: { version, start, end, text }
