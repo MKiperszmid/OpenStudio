@@ -63,21 +63,22 @@ printf '%s' '{"transcription":[{"tokens":[{"text":" Hello.","offsets":{"from":0,
     const got = await captions()
     return got.status === 'error' && got
   })
-  assert.deepEqual(failure, { version: 1, status: 'error', error: 'Whisper exited with code 132.', chunks: [] })
+  const message = "Couldn't generate captions for version 1."
+  assert.deepEqual(failure, { version: 1, status: 'error', error: message, chunks: [] })
   assert.deepEqual(await captions(), failure)
 
   const transcript = await json('/mcp', { method: 'POST', body: JSON.stringify({
     id: 1, method: 'tools/call', params: { name: 'get_transcript', arguments: { project: project.id, version: 1 } }
   }) })
   assert.equal(transcript.result.isError, true)
-  assert.match(transcript.result.content[0].text, /Whisper exited with code 132/)
+  assert.equal(transcript.result.content[0].text, `Error: ${message} Retry from the Captions panel.`)
   await json(projectUrl, { method: 'PATCH', body: JSON.stringify({ overlays: { captions: { enabled: true } } }) })
   await json(projectUrl + '/export', { method: 'POST', body: '{"version":1}' }, 202)
   const exported = await waitFor(async () => {
     const { export: state } = await json(projectUrl)
     return state?.status === 'error' && state
   })
-  assert.match(exported.message, /Whisper exited with code 132/)
+  assert.equal(exported.message, message)
   assert.equal(await readFile(model, 'utf8'), 'x')
 
   await writeFile(model + '.success', '')
