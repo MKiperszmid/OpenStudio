@@ -43,8 +43,8 @@ node "{{DIR}}/scripts/watch.mjs"
 ```
 
 It prints one line each time the user presses Send to agent; the app shows
-"Watcher running". When it expires, re-arm it; if an hour passes with nothing,
-stop and tell the user to write when they send.
+"Watcher only: agent may not react". When it expires, re-arm it; if an hour
+passes with nothing, stop and tell the user to write when they send.
 
 ### Hosts WITHOUT a wake-on-output monitor (Devin CLI, passive background shells)
 
@@ -57,7 +57,7 @@ turn):
 
 1. Call `wait_for_feedback` with `seconds: 300` (max `600`; use a smaller value
    if your MCP client enforces a shorter tool timeout). The app shows "Agent is
-   waiting" while you are inside `wait_for_feedback`.
+   listening" while you are inside `wait_for_feedback`.
 2. When it returns `"Nothing yet"`, immediately call `wait_for_feedback` again.
 3. When feedback arrives, apply it (step 3) and then return to this
    `wait_for_feedback` loop.

@@ -1040,9 +1040,9 @@ async function projectView(pid) {
 
   // ----- Sending to the agent ------------------------------------------------
   const AGENT_UI = {
-    waiting: { dot: 'on', label: 'Agent is waiting', title: 'An agent is inside wait_for_feedback and will receive sent notes immediately.' },
-    watching: { dot: 'watch', label: 'Watcher running (no active wait)', title: 'watch.mjs is polling, but no agent is inside wait_for_feedback. Only wakes hosts with a background Monitor (e.g. Claude Code).' },
-    idle: { dot: '', label: 'No agent waiting: run /openstudio', title: 'Run /openstudio in your agent so it waits for feedback.' }
+    waiting: { dot: 'on', label: 'Agent is listening', title: 'An agent is actively waiting for feedback and will pick up sent notes immediately.' },
+    watching: { dot: 'watch', label: 'Watcher only: agent may not react', title: 'Only watch.mjs is running. It wakes Claude Code (Monitor), but will not wake agents with passive background shells.' },
+    idle: { dot: '', label: 'Agent is not listening: run /openstudio', title: 'Run /openstudio in your agent so it listens for feedback.' }
   }
   let agentMode = 'idle' // 'waiting' | 'watching' | 'idle'
   const toSend = () => S.project.feedback.filter((f) => !f.done && !f.sent && f.status === 'ready')
