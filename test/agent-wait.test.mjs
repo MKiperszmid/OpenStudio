@@ -101,6 +101,11 @@ test('distinguishes watcher polling from active wait_for_feedback and wakes imme
   assert.ok(elapsed < 500, `Expected immediate wake-up on send, took ${elapsed}ms`)
   assert.match(waitRes.result.content[0].text, new RegExp(fb.id))
   assert.match(waitRes.result.content[0].text, /Trim the intro/)
+
+  // Returning feedback clears waiting immediately (no false-active grace window)
+  const agentAfterReturn = await json('/api/agent')
+  assert.equal(agentAfterReturn.waiting, false)
+  assert.notEqual(agentAfterReturn.mode, 'waiting')
 })
 
 test('aborted wait_for_feedback clears waiting state and does not swallow feedback', async (t) => {
@@ -137,7 +142,7 @@ test('aborted wait_for_feedback clears waiting state and does not swallow feedba
 })
 
 test('wait_for_feedback advertises raised cap and returns Nothing yet on timeout', async (t) => {
-  const { mcp } = await setupProjectServer(t)
+  const { json, mcp } = await setupProjectServer(t)
   const listed = await mcp('tools/list', {})
   const waitTool = listed.result.tools.find((tool) => tool.name === 'wait_for_feedback')
   assert.match(waitTool.description, /600/)
@@ -147,6 +152,8 @@ test('wait_for_feedback advertises raised cap and returns Nothing yet on timeout
   const elapsed = Date.now() - t0
   assert.ok(elapsed < 3000, `Expected ~1s wait, took ${elapsed}ms`)
   assert.equal(res.result.content[0].text, 'Nothing yet: call wait_for_feedback again.')
+  // Timeout keeps waiting=true during the brief re-call grace window
+  assert.equal((await json('/api/agent')).waiting, true)
 })
 
 test('concurrent wait_for_feedback calls across multiple projects do not duplicate delivery', async (t) => {
