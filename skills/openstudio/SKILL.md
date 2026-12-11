@@ -9,7 +9,8 @@ OpenStudio is a local video review app (`{{DIR}}`, http://127.0.0.1:4848).
 The user records voice notes over a version, draws on the frame, and presses
 **Send to agent**. You apply the notes and upload the next version. Its MCP
 server is `openstudio` (tools `list_projects`, `get_project`, `list_feedback`,
-`get_feedback`, `get_frame`, `get_transcript`, `add_version`, `reply_feedback`).
+`get_feedback`, `get_frame`, `get_transcript`, `wait_for_feedback`,
+`add_version`, `reply_feedback`).
 
 The app transcribes every version once: use `get_transcript` for what is said
 and when (lines, or `words: true` for word times). Do not run whisper on the
@@ -26,20 +27,42 @@ curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:4848/api/status || (cd "
 If the `openstudio` MCP tools are missing, tell the user to run `/mcp` and
 reconnect `openstudio` (it fails to connect when Claude starts before the app).
 
-## 2. Listen in the background
+## 2. Listen for feedback
 
-Start a Monitor (timeout 30 min) on:
+First apply anything already sent: `list_feedback` (open, "sent to you").
+Then choose the listening mode based on your host:
+
+### Hosts WITH a wake-on-output monitor (Claude Code's `Monitor` tool)
+
+Only use `watch.mjs` if you have a tool like Claude Code's `Monitor` that
+automatically wakes you and starts a new turn when a background command prints
+to stdout. Start a Monitor (timeout 30 min) on:
 
 ```bash
 node "{{DIR}}/scripts/watch.mjs"
 ```
 
-It prints one line each time the user presses Send to agent; the app then shows
-"Claude is listening". When it expires, re-arm it; if an hour passes with
-nothing, stop and tell the user to write when they send. First apply anything
-already sent: `list_feedback` (open, "sent to you").
+It prints one line each time the user presses Send to agent; the app shows
+"Watcher running". When it expires, re-arm it; if an hour passes with nothing,
+stop and tell the user to write when they send.
 
-Without a background monitor, end each turn with `wait_for_feedback` instead.
+### Hosts WITHOUT a wake-on-output monitor (Devin CLI, passive background shells)
+
+Do **not** run `watch.mjs` in a background shell: passive background output
+does not wake an idle agent, so feedback would sit in "sent to you" until the
+user types a message.
+
+Instead, end every round with a `wait_for_feedback` loop (without ending your
+turn):
+
+1. Call `wait_for_feedback` with `seconds: 300` (max `600`; use a smaller value
+   if your MCP client enforces a shorter tool timeout). The app shows "Agent is
+   waiting" while you are inside `wait_for_feedback`.
+2. When it returns `"Nothing yet"`, immediately call `wait_for_feedback` again.
+3. When feedback arrives, apply it (step 3) and then return to this
+   `wait_for_feedback` loop.
+4. If an hour passes with nothing, stop and tell the user to write when they
+   send.
 
 ## 3. Apply a note
 

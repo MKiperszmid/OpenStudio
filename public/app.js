@@ -1039,24 +1039,37 @@ async function projectView(pid) {
   }
 
   // ----- Sending to the agent ------------------------------------------------
-  let listening = false
+  const AGENT_UI = {
+    waiting: { dot: 'on', label: 'Agent is waiting', title: 'An agent is inside wait_for_feedback and will receive sent notes immediately.' },
+    watching: { dot: 'watch', label: 'Watcher running (no active wait)', title: 'watch.mjs is polling, but no agent is inside wait_for_feedback. Only wakes hosts with a background Monitor (e.g. Claude Code).' },
+    idle: { dot: '', label: 'No agent waiting: run /openstudio', title: 'Run /openstudio in your agent so it waits for feedback.' }
+  }
+  let agentMode = 'idle' // 'waiting' | 'watching' | 'idle'
   const toSend = () => S.project.feedback.filter((f) => !f.done && !f.sent && f.status === 'ready')
   function renderSend() {
     const n = toSend().length
     const busy = S.project.feedback.some((f) => !f.done && (f.status === 'pending' || f.status === 'transcribing'))
     sendAgentBtn.textContent = n ? `Send to agent (${n})` : busy ? 'Transcribing…' : 'Send to agent'
     sendAgentBtn.disabled = !n
+    const ui = AGENT_UI[agentMode] || AGENT_UI.idle
+    agentStatus.title = ui.title
     agentStatus.innerHTML = ''
-    agentStatus.append(h('span', { class: `live ${listening ? 'on' : ''}` }), listening ? 'Claude is listening' : 'Claude is not listening: type /openstudio in Claude Code')
+    agentStatus.append(h('span', { class: `live ${ui.dot}` }), ui.label)
   }
   async function sendToAgent() {
     const { sent } = await api(`/api/projects/${pid}/send`, { method: 'POST' })
-    toast(listening ? `Sent ${sent.length} to Claude` : `Queued ${sent.length}: Claude gets it when it waits for feedback`, 3500)
+    const msg = agentMode === 'waiting'
+      ? `Sent ${sent.length} to agent`
+      : agentMode === 'watching'
+        ? `Sent ${sent.length} to watcher`
+        : `Queued ${sent.length}: agent gets it when it waits for feedback`
+    toast(msg, 3500)
     await refresh(true)
   }
   async function pollAgent() {
     const a = await api('/api/agent').catch(() => null)
-    if (a && a.listening !== listening) { listening = a.listening; renderSend() }
+    const next = a?.mode || (a?.listening ? 'waiting' : 'idle')
+    if (a && next !== agentMode) { agentMode = next; renderSend() }
   }
 
   // ----- Feedback list -----------------------------------------------------

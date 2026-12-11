@@ -7,7 +7,7 @@ import path from 'node:path'
 import os from 'node:os'
 import * as store from './lib/store.mjs'
 import { enqueueTranscription } from './lib/feedback.mjs'
-import { handleMcp, agentState } from './lib/mcp.mjs'
+import { handleMcp, agentState, notifyFeedback } from './lib/mcp.mjs'
 import { versionWords, chunkWords, editWords } from './lib/captions.mjs'
 import { exportVersion, exportState } from './lib/export.mjs'
 import { levelledAudio } from './lib/audio.mjs'
@@ -88,12 +88,15 @@ async function api(req, res, url) {
     return send(res, 200, { whisperModel: whisperModel(), whisper: WHISPER, ffmpeg: FFMPEG })
   }
   if (kind === 'agent' && m === 'GET') {
-    // listening: waiting now, or between two wait calls
-    return send(res, 200, { listening: agentState.waiting > 0 || Date.now() - agentState.lastSeen < 8000 })
+    const now = Date.now()
+    const waiting = agentState.waiting > 0 || now - agentState.lastWait < 8000
+    const watching = now - agentState.lastWatcher < 8000
+    const mode = waiting ? 'waiting' : watching ? 'watching' : 'idle'
+    return send(res, 200, { listening: waiting || watching, waiting, watching, mode })
   }
   if (kind === 'inbox' && m === 'GET') {
-    // what a watcher (scripts/watch.mjs) polls: sent feedback not done yet; polling counts as listening
-    agentState.lastSeen = Date.now()
+    // what a watcher (scripts/watch.mjs) polls: sent feedback not done yet
+    agentState.lastWatcher = Date.now()
     const items = []
     for (const p of await store.listProjects()) {
       for (const f of await store.listFeedback(p.id)) {
@@ -164,7 +167,11 @@ async function api(req, res, url) {
     await exportVersion(id, body.version, `http://${HOST}:${port}`)
     return send(res, 202, { ok: true })
   }
-  if (sub === 'send' && m === 'POST') return send(res, 200, { sent: await store.sendFeedback(id) })
+  if (sub === 'send' && m === 'POST') {
+    const sent = await store.sendFeedback(id)
+    notifyFeedback()
+    return send(res, 200, { sent })
+  }
 
   if (sub === 'feedback') {
     if (!subId && m === 'POST') {
@@ -231,7 +238,11 @@ const server = http.createServer(async (req, res) => {
         return res.end()
       }
       const body = JSON.parse((await readBody(req, 10 * 1024 * 1024)).toString() || 'null')
-      const out = Array.isArray(body) ? (await Promise.all(body.map(handleMcp))).filter(Boolean) : await handleMcp(body)
+      const ac = new AbortController()
+      res.on('close', () => { if (!res.writableEnded) ac.abort() })
+      const opts = { signal: ac.signal }
+      const out = Array.isArray(body) ? (await Promise.all(body.map((item) => handleMcp(item, opts)))).filter(Boolean) : await handleMcp(body, opts)
+      if (ac.signal.aborted) return
       if (!out || (Array.isArray(out) && !out.length)) {
         res.writeHead(202)
         return res.end()

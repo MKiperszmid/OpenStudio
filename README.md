@@ -57,6 +57,8 @@ before the app: run `/mcp` and reconnect `openstudio`.
 Tools over MCP (`http://127.0.0.1:4848/mcp`): `list_projects`, `get_project`,
 `list_feedback`, `get_feedback` (moments with frames and drawings), `get_frame`,
 `get_transcript` (each version is transcribed once, in the background),
-`wait_for_feedback`, `add_version`, `reply_feedback`. `node scripts/watch.mjs`
-prints a line each time the user presses Send to agent. The `/openstudio`
-command's instructions are in `skills/openstudio/SKILL.md`.
+`wait_for_feedback` (long-poll up to 600 s; wakes immediately on Send to agent),
+`add_version`, `reply_feedback`. `node scripts/watch.mjs` prints a line each
+time the user presses Send to agent (for hosts with a wake-on-output monitor
+like Claude Code; other hosts should loop on `wait_for_feedback`). The
+`/openstudio` command's instructions are in `skills/openstudio/SKILL.md`.
