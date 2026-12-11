@@ -148,3 +148,24 @@ test('wait_for_feedback advertises raised cap and returns Nothing yet on timeout
   assert.ok(elapsed < 3000, `Expected ~1s wait, took ${elapsed}ms`)
   assert.equal(res.result.content[0].text, 'Nothing yet: call wait_for_feedback again.')
 })
+
+test('concurrent wait_for_feedback calls across multiple projects do not duplicate delivery', async (t) => {
+  const { json, mcp } = await setupProjectServer(t)
+  const p1 = await json('/api/projects?filename=a.mp4', { method: 'POST', body: 'v1' }, 201)
+  await json('/api/projects?filename=b.mp4', { method: 'POST', body: 'v2' }, 201)
+  const fb = await json(`/api/projects/${p1.id}/feedback`, {
+    method: 'POST',
+    body: JSON.stringify({ type: 'text', version: 1, videoTime: 0, text: 'Only once' })
+  }, 201)
+
+  const w1 = mcp('tools/call', { name: 'wait_for_feedback', arguments: { seconds: 1 } })
+  const w2 = mcp('tools/call', { name: 'wait_for_feedback', arguments: { seconds: 1 } })
+  await waitFor(async () => (await json('/api/agent')).waiting === true)
+  await json(`/api/projects/${p1.id}/send`, { method: 'POST' })
+
+  const results = (await Promise.all([w1, w2])).map((r) => r.result.content[0].text)
+  const delivered = results.filter((t) => t.includes(fb.id))
+  const empty = results.filter((t) => t === 'Nothing yet: call wait_for_feedback again.')
+  assert.equal(delivered.length, 1)
+  assert.equal(empty.length, 1)
+})
