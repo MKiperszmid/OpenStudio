@@ -1041,7 +1041,7 @@ async function projectView(pid) {
   // ----- Sending to the agent ------------------------------------------------
   const AGENT_UI = {
     waiting: { dot: 'on', label: 'Agent is listening', title: 'An agent is actively waiting for feedback and will pick up sent notes immediately.' },
-    watching: { dot: 'watch', label: 'Watcher only: agent may not react', title: 'Only watch.mjs is running. It wakes Claude Code (Monitor), but will not wake agents with passive background shells.' },
+    watching: { dot: 'watch', label: 'Agent may not be listening', title: 'A background script is checking for notes, but no agent is actively waiting. Only works automatically in Claude Code.' },
     idle: { dot: '', label: 'Agent is not listening: run /openstudio', title: 'Run /openstudio in your agent so it listens for feedback.' }
   }
   let agentMode = 'idle' // 'waiting' | 'watching' | 'idle'
@@ -1061,8 +1061,8 @@ async function projectView(pid) {
     const msg = agentMode === 'waiting'
       ? `Sent ${sent.length} to agent`
       : agentMode === 'watching'
-        ? `Sent ${sent.length} to watcher`
-        : `Queued ${sent.length}: agent gets it when it waits for feedback`
+        ? `Sent ${sent.length} (message your agent if it doesn't react)`
+        : `Queued ${sent.length}: agent gets it when it listens`
     toast(msg, 3500)
     await refresh(true)
   }

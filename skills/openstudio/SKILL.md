@@ -43,7 +43,7 @@ node "{{DIR}}/scripts/watch.mjs"
 ```
 
 It prints one line each time the user presses Send to agent; the app shows
-"Watcher only: agent may not react". When it expires, re-arm it; if an hour
+"Agent may not be listening". When it expires, re-arm it; if an hour
 passes with nothing, stop and tell the user to write when they send.
 
 ### Hosts WITHOUT a wake-on-output monitor (Devin CLI, passive background shells)
